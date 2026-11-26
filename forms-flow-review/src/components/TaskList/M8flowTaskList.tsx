@@ -18,7 +18,7 @@ import {
 } from "../../api/services/bpmTaskServices";
 import { executeRule, fetchTaskVariables } from "../../api/services/filterServices";
 import { getFormIdSubmissionIdFromURL } from "../../api/services/formatterService";
-import { getFormioRoleIds } from "../../api/services/userSrvices";
+import { getFormioRoleIds } from "../../api/services/userServices";
 import {
   resetFormData,
   setBundleLoading,
