@@ -46,13 +46,13 @@ refreshed on every rebase; the PR body is left alone because PR-Agent rewrites i
 
 | What | When |
 |---|---|
-| Security fixes | The moment an alert with a fix is raised. Schedule and cooldown do not apply. |
-| npm: patch group and batch | Daily, 09:00 IST. |
-| Docker base images, GitHub Actions | Monday, 09:00 IST. |
+| Security fixes | The moment an alert with a fix is raised, any day. Schedule and cooldown do not apply. |
+| npm patch group and minor/major batch, Docker base images, GitHub Actions | Monday, 09:00 IST. |
 
-At most three open Dependabot PRs per ecosystem: security, patch, batch
-(docker has no security alerts, so two). An open group PR is updated in place,
-so a new entry joins the existing PR rather than opening another one.
+Dependabot has one schedule per ecosystem, not per group, so the patch group
+and the batch share the Monday run. At most three open Dependabot PRs per
+ecosystem: security, patch, batch (docker has no security alerts, so two). An
+open group PR is updated in place, so a new entry joins the existing PR.
 
 To refresh on demand: **Insights → Dependency graph → Dependabot → Check for
 updates** (per ecosystem). Config errors show on the same page.

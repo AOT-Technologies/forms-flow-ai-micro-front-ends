@@ -58,10 +58,13 @@ updates:
       - "/forms-flow-theme"
       - "/scripts"
 
-    # Daily: the patch group and the batch PR are updated in place, so a
-    # daily check adds entries to open PRs instead of opening new ones.
+    # One schedule per ecosystem (Dependabot cannot schedule groups
+    # separately): the patch group and the minor/major batch both refresh on
+    # the Monday-morning run. Security updates are NOT scheduled; Dependabot
+    # opens the security-fixes PR as soon as an alert has a fix, any day.
     schedule:
-      interval: "daily"
+      interval: "weekly"
+      day: "monday"
       time: "09:00"
       timezone: "Asia/Kolkata"
 
