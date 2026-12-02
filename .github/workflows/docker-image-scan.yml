@@ -2,6 +2,17 @@ name: docker-image-scan
 # Builds each package's runtime image from its Dockerfile and scans it with
 # Trivy. The job fails on CRITICAL or HIGH vulnerabilities that have a fix;
 # the full report (all severities) is written to the job summary.
+#
+# Only the packages affected by the change are built and scanned. The
+# `changes` job maps changed files to packages:
+#   forms-flow-<name>/**                        -> that package
+#   webpack.formio.js                           -> components, nav, review, submissions
+#   forms-flow-theme/scss/v8-scss/_mixins.scss  -> admin, nav, review, submissions, theme
+#   .dockerignore (repo root)                   -> the five packages built from the repo root
+#   .trivyignore.yaml, this workflow            -> all packages
+# The weekly schedule, manual runs, and pushes without a usable base commit
+# (new branch, force push) scan all eight packages. Keep the mapping in step
+# with the COPY lines of the Dockerfiles.
 on:
   workflow_dispatch:
   schedule:
@@ -52,31 +63,114 @@ env:
   TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
 
 jobs:
+  # ---------------------------------------------------------------------------
+  # Work out which packages the change touches; emits the matrix for `scan`.
+  # ---------------------------------------------------------------------------
+  changes:
+    name: Select packages to scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+      count: ${{ steps.select.outputs.count }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          # Full history (the repo packs to ~40 MB) so the PR base or the
+          # pre-push commit is available for the diff.
+          fetch-depth: 0
+
+      - name: Select packages from changed files
+        id: select
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          all="forms-flow-admin forms-flow-components forms-flow-integration forms-flow-nav forms-flow-review forms-flow-service forms-flow-submissions forms-flow-theme"
+          # Build context per package. Mirrors each docker-compose.yaml: these five
+          # build from the repo root (shared webpack/theme files), the rest from
+          # their own directory.
+          root_context="forms-flow-admin forms-flow-components forms-flow-nav forms-flow-review forms-flow-submissions"
+          context_of() { case " $root_context " in *" $1 "*) echo "." ;; *) echo "$1" ;; esac; }
+          is_package() { case " $all " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+          selected=""
+          pick() {
+            local p
+            for p in "$@"; do
+              case " $selected " in *" $p "*) ;; *) selected="$selected $p" ;; esac
+            done
+          }
+
+          if [[ "$EVENT" != "pull_request" && "$EVENT" != "push" ]]; then
+            pick $all
+            reason="$EVENT run: full sweep of every package"
+          elif [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            pick $all
+            reason="no usable base commit (new branch or force push): full sweep of every package"
+          else
+            if [[ "$EVENT" == "pull_request" ]]; then
+              changed=$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")
+            else
+              changed=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+            fi
+            echo "changed files (${BASE_SHA:0:7}..${HEAD_SHA:0:7}):"
+            sed 's/^/  /' <<<"$changed"
+            while IFS= read -r f; do
+              [[ -z "$f" ]] && continue
+              case "$f" in
+                .github/workflows/docker-image-scan.yml|.trivyignore.yaml)
+                  pick $all ;;
+                .dockerignore)
+                  pick $root_context ;;
+                webpack.formio.js)
+                  pick forms-flow-components forms-flow-nav forms-flow-review forms-flow-submissions ;;
+                forms-flow-theme/scss/v8-scss/_mixins.scss)
+                  pick forms-flow-admin forms-flow-nav forms-flow-review forms-flow-submissions forms-flow-theme ;;
+                forms-flow-*/*)
+                  pkg="${f%%/*}"
+                  if is_package "$pkg"; then pick "$pkg"; fi ;;
+              esac
+            done <<<"$changed"
+            reason="packages touched between ${BASE_SHA:0:7} and ${HEAD_SHA:0:7}"
+          fi
+
+          items=""
+          count=0
+          for p in $all; do
+            case " $selected " in
+              *" $p "*)
+                items="${items:+$items,}{\"package\":\"$p\",\"context\":\"$(context_of "$p")\"}"
+                count=$((count + 1)) ;;
+            esac
+          done
+          matrix="{\"include\":[$items]}"
+          {
+            echo "matrix=$matrix"
+            echo "count=$count"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Docker image scan: $count of 8 packages selected"
+            echo "$reason"
+            echo
+            for p in $selected; do echo "- $p (context: $(context_of "$p"))"; done
+            if [[ "$count" == 0 ]]; then echo "- none: no Docker-relevant file changed inside a package"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "selected $count package(s): $reason"
+
+  # ---------------------------------------------------------------------------
+  # Build and scan each selected package.
+  # ---------------------------------------------------------------------------
   scan:
     name: Scan ${{ matrix.package }}
+    needs: changes
+    if: needs.changes.outputs.count != '0'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          # Five packages build from the repo root (shared webpack/theme files),
-          # three from their own directory. Mirrors each docker-compose.yaml.
-          - package: forms-flow-admin
-            context: .
-          - package: forms-flow-components
-            context: .
-          - package: forms-flow-integration
-            context: forms-flow-integration
-          - package: forms-flow-nav
-            context: .
-          - package: forms-flow-review
-            context: .
-          - package: forms-flow-service
-            context: forms-flow-service
-          - package: forms-flow-submissions
-            context: .
-          - package: forms-flow-theme
-            context: forms-flow-theme
+      matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
     env:
       PACKAGE: ${{ matrix.package }}
       CONTEXT: ${{ matrix.context }}
