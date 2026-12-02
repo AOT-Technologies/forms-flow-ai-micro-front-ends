@@ -42,7 +42,7 @@
     "react-bootstrap": "^2.10.10",
     "react-dom": "^18.3.1",
     "react-i18next": "^12.1.4",
-    "react-js-pagination": "^3.0.3",
+    "react-js-pagination": "^3.1.0",
     "react-loading-skeleton": "^3.5.0",
     "react-toastify": "^9.1.1",
     "resize-observer-polyfill": "^1.5.1",
@@ -101,7 +101,7 @@
   "peerDependencies": {
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-js-pagination": "^3.0.3"
+    "react-js-pagination": "^3.1.0"
   },
   "overrides": {
     "react-is": "18.3.1",
