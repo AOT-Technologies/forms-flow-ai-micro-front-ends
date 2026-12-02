@@ -131,6 +131,8 @@ jobs:
                 forms-flow-*/*)
                   pkg="${f%%/*}"
                   if is_package "$pkg"; then pick "$pkg"; fi ;;
+                *)
+                  : ;; # not an image input (e.g. scripts/, docs)
               esac
             done <<<"$changed"
             reason="packages touched between ${BASE_SHA:0:7} and ${HEAD_SHA:0:7}"
@@ -143,6 +145,8 @@ jobs:
               *" $p "*)
                 items="${items:+$items,}{\"package\":\"$p\",\"context\":\"$(context_of "$p")\"}"
                 count=$((count + 1)) ;;
+              *)
+                : ;; # not selected
             esac
           done
           matrix="{\"include\":[$items]}"
