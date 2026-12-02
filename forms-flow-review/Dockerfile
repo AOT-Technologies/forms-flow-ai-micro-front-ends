@@ -35,7 +35,7 @@ COPY forms-flow-review/webpack.config.js forms-flow-review/tsconfig.json forms-f
 RUN npm run build:webpack
 
 
-FROM nginx:1.30.6-alpine3.24-slim@sha256:e2355aa95529a7999dad94ddcb45a8768abf6fb0b204c93b1a3ffce477d7b893 AS production-stage
+FROM nginx:1.30.8-alpine3.24-slim@sha256:e9eaa7298465eab06d618c51556fdcf3fb5061f9ff40bd28ee898fbd7ee7f900 AS production-stage
 
 # set label for image
 LABEL Name="formsflow"
