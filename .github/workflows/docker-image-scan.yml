@@ -93,8 +93,14 @@ jobs:
           # build from the repo root (shared webpack/theme files), the rest from
           # their own directory.
           root_context="forms-flow-admin forms-flow-components forms-flow-nav forms-flow-review forms-flow-submissions"
-          context_of() { case " $root_context " in *" $1 "*) echo "." ;; *) echo "$1" ;; esac; }
-          is_package() { case " $all " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+          context_of() {
+            local pkg="$1"
+            case " $root_context " in *" $pkg "*) echo "." ;; *) echo "$pkg" ;; esac
+          }
+          is_package() {
+            local pkg="$1"
+            case " $all " in *" $pkg "*) return 0 ;; *) return 1 ;; esac
+          }
           selected=""
           pick() {
             local p
