@@ -35,6 +35,11 @@ const API = {
   GET_APPLICATION_HISTORY_API: `${WEB_BASE_URL}/application/<application_id>/history`,
   BUNDLE_EXECUTE_RULE: `${WEB_BASE_URL}/form/<mapper_id>/bundles/execute-rules`,
   CHECKLIST: `${WEB_BASE_URL}/user/checklist`,
+  //m8flow
+  M8FLOW_TASKS: `${WEB_BASE_URL}/tasks/m8flow`,
+  CLAIM_M8FLOW_TASK: `${WEB_BASE_URL}/tasks/m8flow/<task_id>/claim`,
+  UNCLAIM_M8FLOW_TASK: `${WEB_BASE_URL}/tasks/m8flow/<task_id>/unclaim`,
+  COMPLETE_M8FLOW_TASK: `${WEB_BASE_URL}/tasks/m8flow/<task_id>/complete`,
 };
 
 export default API;
