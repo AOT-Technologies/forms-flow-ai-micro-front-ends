@@ -40,6 +40,7 @@ declare module "*.svg" {
 declare module "@formsflow/service" {
   export const {
     KeycloakService,
+    ConnectivityService,
     RequestService,
     StorageService,
     i18nService,
@@ -121,6 +122,7 @@ declare module "@formsflow/service" {
     navigateWithHistory,
     syncRouterPath,
     navigateToTemplatePreview,
-    navigateToSubmissionViewDirect
+    navigateToSubmissionViewDirect,
+    getColumnPresetSizing
   }: any;
 }
