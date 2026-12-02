@@ -1,50 +1,61 @@
 # =============================================================================
 # Dependabot configuration — forms-flow-ai-micro-front-ends
 # -----------------------------------------------------------------------------
-# Policy: security first, patches grouped, everything else in ONE batch PR.
+# Policy: security first, patches weekly, minor/major once a month in ONE batch.
 # (see .github/DEPENDABOT.md and .github/workflows/dependabot-triage.yml)
 #
 #   security-fixes   ONE grouped PR, opened the moment a Dependabot alert has
 #                    a fix (no schedule, no cooldown) → badge [🔒 SECURITY].
-#                    Reviewed and merged before anything else. Always lands
-#                    on the default branch.
-#   patch-only-safe  ONE grouped PR across all npm packages, patch bumps only.
-#                    Title: "Bump the patch-only-safe group across N directories
-#                    with M updates" → badge [✅ PATCH-ONLY]. One review pass,
-#                    merge.
-#   minor-and-major  ONE batch PR with every remaining minor and major bump
-#                    across all npm packages → badge [🟡 MINOR] or [🔴 MAJOR],
-#                    whichever is the highest bump inside the batch. Reviewed
-#                    entry by entry; an entry that is not ready is dropped with
-#                    `@dependabot ignore <dependency> major version` (or
-#                    `minor version`) and the batch is recreated without it.
+#                    Reviewed and merged before anything else.
+#   patch-only-safe  ONE grouped PR across all npm packages, patch bumps only,
+#                    every Monday 09:00 IST → badge [✅ PATCH-ONLY]. One review
+#                    pass, merge.
+#   minor-and-major  ONE batch PR with every minor and major bump across all
+#                    npm packages, on the 1st of each month 09:00 IST → badge
+#                    [🟡 MINOR] or [🔴 MAJOR], whichever is the highest bump
+#                    inside. Reviewed entry by entry; an entry that is not ready
+#                    is dropped with `@dependabot ignore <dependency> major
+#                    version` (or `minor version`) and the batch is recreated
+#                    without it on the next monthly run.
 #
-# Net effect: at most three open Dependabot PRs per ecosystem (security,
-# patch, batch) instead of one PR per dependency per directory.
+# How the two cadences are achieved: Dependabot has ONE schedule per update
+# block and cannot schedule groups separately, so each ecosystem has two
+# blocks over the same directories. The weekly block owns security + patch and
+# ignores minor/major version updates; the monthly block owns minor/major and
+# ignores patch. The second block is only accepted because it names the
+# default branch explicitly in `target-branch` (an established but
+# undocumented Dependabot behaviour, see DEPENDABOT.md "Gotchas"). A block
+# with `target-branch` never takes part in security updates, which is exactly
+# right here: the weekly block owns them. `update-types` ignores affect
+# version updates only, so a security fix that needs a minor or major bump
+# still arrives.
+#
+# Net effect: at most three open Dependabot PRs for npm (security, patch,
+# batch), two for docker, one for GitHub Actions.
 #
 # Repo facts this file encodes:
 #   - 8 independently installed MFE packages + /scripts (CD helper). NOT a
 #     workspace monorepo: each directory has its own package.json and
-#     package-lock.json, so the ecosystem is `npm` with ONE multi-directory
-#     update job (the groups span every directory).
-#   - No `ignore` list on purpose: every available update is surfaced, so
-#     nothing is missed. Majors for policy-frozen libraries (React, webpack,
-#     single-spa, formio, the intentional jest/eslint/i18next drift; see
-#     CLAUDE.md "Hard Constraints") land in the batch PR and are declined
-#     there per dependency when not planned.
-#   - Default branch is `develop`; no target-branch is set on purpose, because
-#     security updates only ever target the default branch and a non-default
-#     target-branch silently detaches the groups/labels from them.
+#     package-lock.json, so the ecosystem is `npm` with multi-directory blocks
+#     (the groups span every directory).
+#   - No dependency-name `ignore` list on purpose: every available update is
+#     surfaced. Majors for policy-frozen libraries (React, webpack, single-spa,
+#     formio, the intentional jest/eslint/i18next drift; see CLAUDE.md "Hard
+#     Constraints") land in the batch PR and are declined there per dependency.
+#   - Default branch is `develop`. The weekly blocks carry no `target-branch`,
+#     because security updates only ever use the default-branch config.
 #
 # Manual refresh: Insights → Dependency graph → Dependabot → "Check for updates".
-# Validation:     Insights → Dependency graph → Dependabot (shows config errors).
+# Validation:     Insights → Dependency graph → Dependabot (shows config errors;
+#                 a "duplicate" error there means the monthly blocks were
+#                 rejected — remove them and fall back to a single block).
 # =============================================================================
 version: 2
 
 updates:
   # ===========================================================================
-  # npm — all micro-frontend packages + CD scripts, in ONE update job so every
-  # group spans every directory ("across N directories").
+  # npm — WEEKLY: security fixes + patch group. Minor/major version updates
+  # are ignored here and handled by the monthly block below.
   # ===========================================================================
   - package-ecosystem: "npm"
     directories:
@@ -58,17 +69,13 @@ updates:
       - "/forms-flow-theme"
       - "/scripts"
 
-    # One schedule per ecosystem (Dependabot cannot schedule groups
-    # separately): the patch group and the minor/major batch both refresh on
-    # the Monday-morning run. Security updates are NOT scheduled; Dependabot
-    # opens the security-fixes PR as soon as an alert has a fix, any day.
     schedule:
       interval: "weekly"
       day: "monday"
       time: "09:00"
       timezone: "Asia/Kolkata"
 
-    # Three grouped PRs never reach this; the limit is applied per directory
+    # Two grouped PRs never reach this; the limit is applied per directory
     # and only matters for stragglers that fall outside every group.
     open-pull-requests-limit: 10
 
@@ -78,7 +85,6 @@ updates:
     versioning-strategy: "increase"
 
     # Supply-chain cooldown: never take a release the day it is published.
-    # Most malicious npm publishes are yanked within days; waiting costs little.
     # Security updates are exempt from cooldown.
     cooldown:
       default-days: 7
@@ -96,11 +102,17 @@ updates:
     pull-request-branch-name:
       separator: "/"
 
-    # Groups are matched in order; a dependency joins the first group it fits.
+    # Version updates only: security updates ignore `update-types` conditions.
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+
     groups:
       # ---- Security first: ONE PR for Dependabot security updates ------------
       #      (overrides the repo-level "grouped security updates" toggle and
-      #      keeps them out of the patch and batch PRs)
+      #      keeps them out of the patch PR)
       security-fixes:
         applies-to: "security-updates"
         patterns:
@@ -114,7 +126,51 @@ updates:
         update-types:
           - "patch"
 
-      # ---- Everything else: ONE batch PR for all minor and major bumps -------
+  # ===========================================================================
+  # npm — MONTHLY: ONE batch PR with every minor and major bump. Patch updates
+  # are ignored here (the weekly block owns them).
+  # ===========================================================================
+  - package-ecosystem: "npm"
+    directories:
+      - "/forms-flow-admin"
+      - "/forms-flow-components"
+      - "/forms-flow-integration"
+      - "/forms-flow-nav"
+      - "/forms-flow-review"
+      - "/forms-flow-service"
+      - "/forms-flow-submissions"
+      - "/forms-flow-theme"
+      - "/scripts"
+
+    # Explicit default branch: this is what lets Dependabot accept a second
+    # npm block over the same directories (see header). Must equal the
+    # repository default branch.
+    target-branch: "develop"
+
+    # `monthly` runs on the first day of each month at `time`.
+    schedule:
+      interval: "monthly"
+      time: "09:00"
+      timezone: "Asia/Kolkata"
+
+    open-pull-requests-limit: 10
+    versioning-strategy: "increase"
+    cooldown:
+      default-days: 7
+      semver-minor-days: 14
+      semver-major-days: 30
+    labels:
+      - "dependencies"
+      - "javascript"
+    pull-request-branch-name:
+      separator: "/"
+
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-patch"
+
+    groups:
       # Title: "Bump the minor-and-major group across N directories with M
       # updates". The triage workflow badges it by the highest bump inside.
       minor-and-major:
@@ -127,8 +183,9 @@ updates:
 
   # ===========================================================================
   # Docker — base images of the 8 package Dockerfiles (node / nginx).
-  # Patch bumps grouped; minor/major (e.g. node 16 → 20) in one batch PR
-  # because they change the build image and need a deliberate decision.
+  # Same split: patch weekly, minor/major (e.g. node 16 → 20) monthly in one
+  # batch because they change the build image and need a deliberate decision.
+  # Dependabot has no security alerts for container images.
   # ===========================================================================
   - package-ecosystem: "docker"
     directories:
@@ -148,6 +205,11 @@ updates:
     open-pull-requests-limit: 5
     labels:
       - "dependencies"
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
     groups:
       docker-patch-only-safe:
         applies-to: "version-updates"
@@ -155,6 +217,30 @@ updates:
           - "*"
         update-types:
           - "patch"
+
+  - package-ecosystem: "docker"
+    directories:
+      - "/forms-flow-admin"
+      - "/forms-flow-components"
+      - "/forms-flow-integration"
+      - "/forms-flow-nav"
+      - "/forms-flow-review"
+      - "/forms-flow-service"
+      - "/forms-flow-submissions"
+      - "/forms-flow-theme"
+    target-branch: "develop"
+    schedule:
+      interval: "monthly"
+      time: "09:00"
+      timezone: "Asia/Kolkata"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-patch"
+    groups:
       # One batch PR for every image bump across all 8 Dockerfiles.
       docker-minor-and-major:
         applies-to: "version-updates"
@@ -166,7 +252,8 @@ updates:
 
   # ===========================================================================
   # GitHub Actions — pins in .github/workflows (checkout, setup-node, aws, ...).
-  # One PR for everything; action bumps are low-risk and CI validates them.
+  # One PR for everything, weekly; action bumps are low-risk and CI validates
+  # them.
   # ===========================================================================
   - package-ecosystem: "github-actions"
     directory: "/"

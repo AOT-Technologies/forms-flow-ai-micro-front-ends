@@ -14,7 +14,9 @@
 #   The minor/major batch PR is badged by the highest bump inside it.
 #
 # What it does (idempotent, safe to re-run on every rebase/recreate):
-#   1. Reads Dependabot metadata (update type, group, directories, deps).
+#   1. Reads Dependabot metadata (update type, group, directories, deps);
+#      if that fails on a very large batch PR, derives the group from the
+#      branch name and assumes the worst tier for the batch.
 #   2. Creates the tier labels if they are missing, then applies the right one.
 #   3. Prepends the tier badge to the PR title (once).
 #   4. Posts/refreshes ONE sticky comment with a badge + the review checklist
@@ -48,6 +50,7 @@ env:
   # Keep in sync with the group names in .github/dependabot.yml
   PATCH_GROUP: patch-only-safe
   SECURITY_GROUP: security-fixes
+  BATCH_GROUP: minor-and-major
   # Tier labels (created automatically if missing)
   LABEL_PATCH: "deps: patch ✅ one-pass review"
   LABEL_MINOR: "deps: minor 🟡"
@@ -108,6 +111,9 @@ jobs:
     steps:
       - name: Fetch Dependabot metadata
         id: meta
+        # Very large batch PRs (60+ updates) carry no parseable metadata and
+        # this step fails; the tier step then falls back to the branch name.
+        continue-on-error: true
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
         with:
           github-token: ${{ github.token }}
@@ -117,16 +123,30 @@ jobs:
         env:
           UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
           GROUP: ${{ steps.meta.outputs.dependency-group }}
+          META_OUTCOME: ${{ steps.meta.outcome }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           set -euo pipefail
+          note=""
+          if [[ "$META_OUTCOME" != "success" || -z "$GROUP$UPDATE_TYPE" ]]; then
+            # Branch is dependabot/<ecosystem>/<dir>/<group>-<hash>; recover the group name.
+            leaf="${HEAD_REF##*/}"
+            GROUP="${leaf%-*}"
+            UPDATE_TYPE=""
+            note="Dependabot metadata unavailable (PR too large); tier taken from the group name."
+            echo "::warning::$note group=$GROUP"
+          fi
           echo "update-type=$UPDATE_TYPE  group=$GROUP"
+          # Group names are matched by suffix so the docker groups (docker-patch-only-safe,
+          # docker-minor-and-major) take the same tiers as the npm ones.
           if [[ "$GROUP" == "$SECURITY_GROUP" ]]; then
             tier=security; label="$LABEL_SECURITY"; badge="$BADGE_SECURITY"
-          elif [[ "$GROUP" == "$PATCH_GROUP" || "$UPDATE_TYPE" == "version-update:semver-patch" ]]; then
+          elif [[ "$GROUP" == *"$PATCH_GROUP" || "$UPDATE_TYPE" == "version-update:semver-patch" ]]; then
             tier=patch; label="$LABEL_PATCH"; badge="$BADGE_PATCH"
           elif [[ "$UPDATE_TYPE" == "version-update:semver-minor" ]]; then
             tier=minor; label="$LABEL_MINOR"; badge="$BADGE_MINOR"
-          elif [[ "$UPDATE_TYPE" == "version-update:semver-major" ]]; then
+          elif [[ "$UPDATE_TYPE" == "version-update:semver-major" || "$GROUP" == *"$BATCH_GROUP" ]]; then
+            # A batch without metadata may contain majors: assume the worst.
             tier=major; label="$LABEL_MAJOR"; badge="$BADGE_MAJOR"
           else
             # Unknown bump type (e.g. git SHA pins). Treat as minor: review, don't auto-merge.
@@ -136,6 +156,8 @@ jobs:
             echo "tier=$tier"
             echo "label=$label"
             echo "badge=$badge"
+            echo "group=$GROUP"
+            echo "note=$note"
           } >> "$GITHUB_OUTPUT"
           echo "tier=$tier"
 
@@ -199,8 +221,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           TIER: ${{ steps.tier.outputs.tier }}
+          NOTE: ${{ steps.tier.outputs.note }}
           UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
-          GROUP: ${{ steps.meta.outputs.dependency-group }}
+          GROUP: ${{ steps.tier.outputs.group }}
           DIRECTORY: ${{ steps.meta.outputs.directory }}
           DEPS: ${{ steps.meta.outputs.dependency-names }}
           ECOSYSTEM: ${{ steps.meta.outputs.package-ecosystem }}
@@ -228,7 +251,7 @@ jobs:
           $marker
           $badge
 
-          **Dependabot triage: \`$TIER\`**
+          **Dependabot triage: \`$TIER\`** ${NOTE:+($NOTE)}
 
           | Field | Value |
           |---|---|
