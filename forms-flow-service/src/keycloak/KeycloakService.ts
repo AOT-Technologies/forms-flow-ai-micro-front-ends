@@ -48,6 +48,7 @@ import {
   isUsableOfflineSession,
   loadOfflineSession,
   saveOfflineSession,
+  signInTimeOf,
 } from "../offline/offlineSession";
 import OfflineSettingsService from "../offline/offlineSettings";
 
@@ -579,7 +580,9 @@ class KeycloakService {
       token: this.kc.token,
       roles: parsed.roles || parsed.role || parsed.client_roles || [],
       userDetails: this.userData,
-      lastOnlineAuthAt: Date.now(),
+      // The server's time of this sign-in or refresh, not the device clock
+      // (a clock moved forward would otherwise make an old pass look new).
+      lastOnlineAuthAt: signInTimeOf(parsed),
     });
   }
 
