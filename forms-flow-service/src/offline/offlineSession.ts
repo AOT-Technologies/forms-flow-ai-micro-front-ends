@@ -14,6 +14,22 @@
 const OFFLINE_SESSION_KEY = "ff_offline_session";
 const HOUR_MS = 60 * 60 * 1000;
 const DEFAULT_MAX_HOURS = 24;
+/** A device clock this much behind the sign-in server still starts offline. */
+export const CLOCK_SKEW_MS = 5 * 60 * 1000;
+
+/**
+ * When the user was signed in, by the sign-in server's clock: the token's
+ * "iat" (issued at, seconds). The device clock can be set to any time, so it
+ * must not decide how fresh the sign-in is (QA AUT-14). A token without a
+ * usable "iat" falls back to `now`.
+ */
+export const signInTimeOf = (
+  tokenParsed: any,
+  now: number = Date.now()
+): number => {
+  const iat = Number(tokenParsed?.iat);
+  return Number.isFinite(iat) && iat > 0 ? iat * 1000 : now;
+};
 
 export interface OfflineSession {
   clientId: string;
@@ -104,6 +120,7 @@ export const isUsableOfflineSession = (
   session.clientId === clientId &&
   Number.isFinite(session.lastOnlineAuthAt) &&
   // A sign-in time in the future (the clock was set back) would stretch the
-  // offline time limit: refused, the user signs in online again.
-  session.lastOnlineAuthAt <= now &&
+  // offline time limit: refused, the user signs in online again. A few
+  // minutes of difference between the device and the server are allowed.
+  session.lastOnlineAuthAt <= now + CLOCK_SKEW_MS &&
   now - session.lastOnlineAuthAt <= maxHours * HOUR_MS;
