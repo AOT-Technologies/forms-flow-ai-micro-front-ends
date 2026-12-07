@@ -2,6 +2,7 @@ import KeycloakService from "./keycloak/KeycloakService";
 import ConnectivityService from "./connectivity/connectivityService";
 import NetworkQualityService from "./connectivity/networkQualityService";
 import OfflineSettingsService from "./offline/offlineSettings";
+import OrganizationSettingsService from "./organization/organizationSettings";
 import StorageService from "./storage/storageService";
 import RequestService from "./request/requestService";
 import i18nService from "./resourceBundles/i18n";
@@ -102,6 +103,7 @@ export {
 } from "./constants/breakpoints";
 export type { ConnectionState, LogoutGuard } from "./keycloak/KeycloakService";
 export type { OfflineSettings } from "./offline/offlineSettings";
+export type { OrganizationSettings } from "./organization/organizationSettings";
 export type { NetworkLevel } from "./connectivity/networkQualityService";
 
 export type { BreakpointTier } from "./constants/breakpoints";
@@ -162,6 +164,7 @@ export {
   isAiAssistantFeatureEnabled,
   isSubmissionAssistantEnabledForTenant,
   canShowSubmissionAssistant,
+  getAssistantPrivacyNotice,
 } from "./helpers/aiAssistantPermissions";
 
 export type { AiAssistantTenantData } from "./helpers/aiAssistantPermissions";
@@ -171,6 +174,7 @@ export {
   ConnectivityService,
   NetworkQualityService,
   OfflineSettingsService,
+  OrganizationSettingsService,
   StorageService,
   RequestService,
   i18nService,

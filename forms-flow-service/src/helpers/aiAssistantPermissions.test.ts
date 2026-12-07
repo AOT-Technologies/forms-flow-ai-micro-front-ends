@@ -2,11 +2,24 @@ import {
   isAiAssistantFeatureEnabled,
   isSubmissionAssistantEnabledForTenant,
   canShowSubmissionAssistant,
+  getAssistantPrivacyNotice,
 } from "./aiAssistantPermissions";
 
 const setEnv = (env: Record<string, unknown> | undefined) => {
   (window as any)._env_ = env;
 };
+
+// Single-tenant reads the organization settings kept in localStorage.
+const keepOrganizationSettings = (aiAssistant: Record<string, unknown> | null) => {
+  const store: Record<string, string> = aiAssistant
+    ? { ff_organization_settings: JSON.stringify({ aiAssistant }) }
+    : {};
+  (global as any).localStorage = { getItem: (key: string) => store[key] ?? null };
+};
+
+afterEach(() => {
+  delete (global as any).localStorage;
+});
 
 const BOTH_ON = {
   REACT_APP_SUBMISSION_AI_ASSISTANT_ENABLED: "true",
@@ -80,13 +93,54 @@ describe("isSubmissionAssistantEnabledForTenant", () => {
     );
   });
 
-  it.each([[null], [{ details: { submission_assistant: false } }]])(
-    "is true in single-tenant whatever the record says (%o)",
-    (tenantData) => {
-      setEnv(AI_ONLY);
-      expect(isSubmissionAssistantEnabledForTenant(tenantData as any)).toBe(true);
-    }
-  );
+  describe("single-tenant", () => {
+    beforeEach(() => setEnv(AI_ONLY));
+
+    it.each([[null], [{ details: { submission_assistant: false } }]])(
+      "is true while no settings are kept, whatever the record says (%o)",
+      (tenantData) => {
+        keepOrganizationSettings(null);
+        expect(isSubmissionAssistantEnabledForTenant(tenantData as any)).toBe(true);
+      }
+    );
+
+    it("follows the organization settings", () => {
+      keepOrganizationSettings({ submissionAssistant: false });
+      expect(isSubmissionAssistantEnabledForTenant({ details: { submission_assistant: true } })).toBe(
+        false
+      );
+      keepOrganizationSettings({ submissionAssistant: true });
+      expect(isSubmissionAssistantEnabledForTenant(null)).toBe(true);
+    });
+  });
+});
+
+describe("getAssistantPrivacyNotice", () => {
+  it("multi-tenant reads details.privacy_notice, trimmed", () => {
+    setEnv(BOTH_ON);
+    expect(getAssistantPrivacyNotice({ details: { privacy_notice: "  Kept 30 days. " } })).toBe(
+      "Kept 30 days."
+    );
+  });
+
+  it("single-tenant reads the organization settings", () => {
+    setEnv(AI_ONLY);
+    keepOrganizationSettings({ privacyNotice: "Kept 30 days." });
+    expect(getAssistantPrivacyNotice({ details: { privacy_notice: "other" } })).toBe(
+      "Kept 30 days."
+    );
+  });
+
+  it.each([
+    [BOTH_ON, { details: { privacy_notice: "   " } }],
+    [BOTH_ON, { details: { privacy_notice: 5 } }],
+    [BOTH_ON, null],
+    [AI_ONLY, null],
+  ])("is undefined when there is no notice (%o, %o)", (env, tenantData) => {
+    setEnv(env);
+    keepOrganizationSettings(null);
+    expect(getAssistantPrivacyNotice(tenantData as any)).toBeUndefined();
+  });
 });
 
 describe("canShowSubmissionAssistant", () => {
@@ -107,7 +161,7 @@ describe("canShowSubmissionAssistant", () => {
     expect(canShowSubmissionAssistant(tenantOn)).toBe(false);
   });
 
-  it("follows the AI flag alone in single-tenant", () => {
+  it("follows the AI flag alone in single-tenant while no settings are kept", () => {
     setEnv(AI_ONLY);
     expect(canShowSubmissionAssistant(null)).toBe(true);
     setEnv({});

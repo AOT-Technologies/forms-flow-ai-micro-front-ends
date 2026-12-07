@@ -428,6 +428,36 @@ describe("KeycloakService offline start-up", () => {
     expect(loadOfflineSession()?.token).toBe("online-token");
   });
 
+  test.each([
+    ["single-tenant reads", "false", 1],
+    ["multi-tenant does not read", "true", 0],
+  ])(
+    "offline disabled, sign-in: %s the organization settings",
+    async (_label, multiTenant, reads) => {
+      (global as any).window._env_.REACT_APP_OFFLINE_ENABLED = "false";
+      (global as any).window._env_.REACT_APP_MULTI_TENANCY_ENABLED = multiTenant;
+      mockKc.init.mockResolvedValue(true);
+      mockKc.loadUserInfo.mockResolvedValue({ name: "Field User" });
+
+      try {
+        freshInstance().initKeycloak(jest.fn());
+        await flush();
+      } finally {
+        delete (global as any).window._env_.REACT_APP_MULTI_TENANCY_ENABLED;
+      }
+
+      expect((global as any).fetch).toHaveBeenCalledTimes(reads);
+      if (reads) {
+        expect((global as any).fetch).toHaveBeenCalledWith(
+          expect.stringContaining("/organization-settings"),
+          expect.objectContaining({
+            headers: { Authorization: "Bearer online-token" },
+          })
+        );
+      }
+    }
+  );
+
   test("organization turned offline forms off: the pass is removed", async () => {
     savePass();
     mockOrgOffline = false;

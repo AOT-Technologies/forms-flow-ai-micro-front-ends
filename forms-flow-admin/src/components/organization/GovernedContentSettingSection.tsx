@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { toast } from "react-toastify";
 import { PromptModal, SwitchCard } from "@formsflow/components";
 import { updateGovernedContentSetting } from "../../services/organization";
+import { saveGovernedContentSetting } from "../../services/organizationSettings";
+import { MULTITENANCY_ENABLED } from "../../constants";
 import {
   GovernedContentRecord,
   fetchGovernedContentList,
@@ -16,8 +18,9 @@ import { isRetired } from "../governedContent/governedBlock";
 interface GovernedContentSettingSectionProps {
   tenantKey: string;
   enabled: boolean;
-  // Refetches the tenant record so `enabled` reflects what was saved.
-  onSaved: () => void;
+  // Refreshes `enabled` from what was saved: multi-tenant refetches the tenant
+  // record; single-tenant gets the saved organization settings.
+  onSaved: (saved?: unknown) => void;
 }
 
 // null while no dialog is open; otherwise the value being confirmed.
@@ -67,15 +70,18 @@ export const GovernedContentSettingSection: React.FC<
   const save = useCallback(() => {
     if (!pending) return;
     setSaving(true);
-    updateGovernedContentSetting(tenantKey, pending.enabled)
-      .then(() => {
+    const request: Promise<unknown> = MULTITENANCY_ENABLED
+      ? updateGovernedContentSetting(tenantKey, pending.enabled)
+      : saveGovernedContentSetting(pending.enabled);
+    request
+      .then((saved) => {
         toast.success(
           pending.enabled
             ? t("Governed content turned on")
             : t("Governed content turned off")
         );
         setPending(null);
-        onSaved();
+        onSaved(MULTITENANCY_ENABLED ? undefined : saved);
       })
       .catch((err) =>
         toast.error(

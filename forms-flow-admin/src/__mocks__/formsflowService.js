@@ -56,6 +56,12 @@ export const getRedirectUrl = () => "/";
 // wrapper in src/services/checklist expects this to return a function.
 export const completeChecklistByRouteKey = () => () => {};
 
+export const OrganizationSettingsService = {
+  get: () => null,
+  store: noop,
+  refresh: () => Promise.resolve(null),
+};
+
 export const isAiAssistantFeatureEnabled = () => false;
 export const isSubmissionAssistantEnabledForTenant = () => false;
 export const canShowSubmissionAssistant = () => false;

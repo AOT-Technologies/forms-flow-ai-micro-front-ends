@@ -8,6 +8,10 @@ import {
   CustomTextArea,
 } from "@formsflow/components";
 import { AI_ASSISTANT_PRIVACY_NOTICE_LENGTH } from "../../constants";
+import {
+  AiAssistantSettings,
+  OrganizationSettings,
+} from "../../services/organizationSettings";
 
 
 /** Env-configured limit; falls back to the default when unset or not a positive number. */
@@ -64,6 +68,33 @@ export const fromTenantData = (
       typeof source.privacy_notice === "string" ? source.privacy_notice : "",
   };
 };
+
+/**
+ * Reads the saved AI settings from the single-tenant organization settings.
+ * Nothing saved yet counts as the server's defaults: assistance on.
+ */
+export const fromOrganizationSettings = (
+  settings?: Pick<OrganizationSettings, "aiAssistant"> | null
+): AiPermissions => {
+  const saved = settings?.aiAssistant;
+  return {
+    aiAssistanceEnabled: saved?.submissionAssistant !== false,
+    submitterChatEnabled: saved?.submitterChat === true,
+    privacyNotice:
+      typeof saved?.privacyNotice === "string" ? saved.privacyNotice : "",
+  };
+};
+
+/** The payload in the organization settings' shape (single-tenant). */
+export const toAiAssistantSettings = ({
+  submission_assistant,
+  submitter_chat,
+  privacy_notice,
+}: AiPermissionsPayload): AiAssistantSettings => ({
+  submissionAssistant: submission_assistant,
+  submitterChat: submitter_chat,
+  privacyNotice: privacy_notice,
+});
 
 /** True when any AI setting - the switch, the checkbox or the notice - differs. */
 export const hasAiPermissionsChanged = (

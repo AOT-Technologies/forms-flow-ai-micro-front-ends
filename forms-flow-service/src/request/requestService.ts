@@ -73,7 +73,8 @@ class RequestService {
 
   /** No reply from the server (and not a request the app cancelled). */
   private static isNetworkError(error: AxiosError): boolean {
-    return !error.response && !axios.isCancel(error) && error.code !== "ERR_CANCELED";
+    // code before isCancel: isCancel's type guard narrows an AxiosError to never.
+    return !error.response && error.code !== "ERR_CANCELED" && !axios.isCancel(error);
   }
 
   // Shared Authorization-header builders (S.9). Semantics are identical to the
