@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Collapse } from "react-bootstrap";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { useQuery } from "react-query";
+import { useQuery, useQueryClient } from "react-query";
 import { toast } from "react-toastify";
 import {
   V8CustomButton,
@@ -25,12 +25,21 @@ import {
   AiPermissions,
   AiPermissionsPayload,
   DEFAULT_AI_PERMISSIONS,
+  fromOrganizationSettings,
   fromTenantData,
+  toAiAssistantSettings,
 } from "./AiPermissionsSection";
 import { GovernedContentSettingSection } from "./GovernedContentSettingSection";
 import { isGovernedContentOn } from "../governedContent/governedSetting";
 import API from "../../endpoints";
 import { updateAiPermissions } from "../../services/organization";
+import {
+  OrganizationSettings,
+  fetchOrganizationSettings,
+  keepOrganizationSettings,
+  organizationSettingsQueryKey,
+  saveAiAssistantSettings,
+} from "../../services/organizationSettings";
 import {
   FORM_GOVERNANCE_ENABLED,
   MANAGE_GOVERNED_CONTENT,
@@ -108,10 +117,38 @@ const Organization: React.FC<any> = (props) => {
   const [tenantRefreshCount, setTenantRefreshCount] = useState(0);
 
   const tenantKey = urlTenantId || StorageService.get("tenantKey") || "";
+  const queryClient = useQueryClient();
+  const settingsQueryKey = useMemo(
+    () => organizationSettingsQueryKey(tenantKey),
+    [tenantKey]
+  );
+
+  // Single-tenant saves an answer of PUT /organization-settings: this page and
+  // the copy the other apps read follow it at once.
+  const keepSavedSettings = useCallback(
+    (saved: OrganizationSettings) => {
+      queryClient.setQueryData(settingsQueryKey, saved);
+      keepOrganizationSettings(saved);
+    },
+    [queryClient, settingsQueryKey]
+  );
 
   const saveAiPermissions = useCallback(
     (payload: AiPermissionsPayload) => {
       setSavingAiPermissions(true);
+      if (!MULTITENANCY_ENABLED) {
+        saveAiAssistantSettings(toAiAssistantSettings(payload))
+          .then((saved) => {
+            keepSavedSettings(saved);
+            toast.success(t("Update success!"));
+          })
+          .catch((error) => {
+            console.error("Failed to update AI permissions:", error);
+            toast.error(t("Update failed!"));
+          })
+          .finally(() => setSavingAiPermissions(false));
+        return;
+      }
       updateAiPermissions(
         tenantKey,
         payload,
@@ -128,7 +165,7 @@ const Organization: React.FC<any> = (props) => {
         }
       );
     },
-    [aiPermissions, tenantKey, t]
+    [aiPermissions, keepSavedSettings, tenantKey, t]
   );
   const baseUrl = MULTITENANCY_ENABLED ? `/tenant/${tenantKey}/` : "/";
 
@@ -189,16 +226,31 @@ const Organization: React.FC<any> = (props) => {
     [featureUsage, tenantData]
   );
 
-  // AI and Form Governance settings save to the tenant record. Single-tenant has
-  // none yet, so saving them fails there until the API supports it.
+  // AI and Form Governance settings save to the admin tenant record in
+  // multi-tenant, and to the forms-flow-api organization settings in single-tenant.
   const showAiSettings = isAiAssistantFeatureEnabled() && isOrganizationManager;
   const showGovernedContentSetting =
     FORM_GOVERNANCE_ENABLED &&
     isOrganizationManager &&
     userRoles.includes(MANAGE_GOVERNED_CONTENT);
-  const refreshTenant = useCallback(
-    () => setTenantRefreshCount((count) => count + 1),
-    []
+  // Same key as OfflineSettingsSection, so both read one answer.
+  const { data: organizationSettings } = useQuery<OrganizationSettings>(
+    settingsQueryKey,
+    fetchOrganizationSettings,
+    {
+      enabled:
+        !MULTITENANCY_ENABLED && (showAiSettings || showGovernedContentSetting),
+    }
+  );
+  const onGovernedContentSaved = useCallback(
+    (saved?: unknown) => {
+      if (MULTITENANCY_ENABLED) {
+        setTenantRefreshCount((count) => count + 1);
+      } else if (saved) {
+        keepSavedSettings(saved as OrganizationSettings);
+      }
+    },
+    [keepSavedSettings]
   );
 
   // Refreshes the cached tenant record. The home page reads the same storage keys, so this
@@ -236,11 +288,25 @@ const Organization: React.FC<any> = (props) => {
   // The tenant record is the source of truth for the saved AI settings: populate the
   // form (and its saved baseline) from it on load and after every refetch.
   useEffect(() => {
-    if (!tenantData) return;
+    if (!MULTITENANCY_ENABLED || !tenantData) return;
     const stored = fromTenantData(tenantData);
     setAiPermissions(stored);
     setSavedAiPermissions(stored);
   }, [tenantData]);
+
+  // Single-tenant: the organization settings are the source of truth instead. Keyed
+  // on the AI group alone, so saving another group (e.g. offline) keeps unsaved AI edits.
+  const savedAiAssistant = organizationSettings
+    ? JSON.stringify(organizationSettings.aiAssistant ?? null)
+    : null;
+  useEffect(() => {
+    if (MULTITENANCY_ENABLED || savedAiAssistant === null) return;
+    const stored = fromOrganizationSettings({
+      aiAssistant: JSON.parse(savedAiAssistant),
+    });
+    setAiPermissions(stored);
+    setSavedAiPermissions(stored);
+  }, [savedAiAssistant]);
 
   const renderExternalButtons = (label: string) => {
     const key = label
@@ -306,8 +372,8 @@ const Organization: React.FC<any> = (props) => {
             </div>
             <GovernedContentSettingSection
               tenantKey={tenantKey}
-              enabled={isGovernedContentOn(tenantData)}
-              onSaved={refreshTenant}
+              enabled={isGovernedContentOn(tenantData, organizationSettings)}
+              onSaved={onGovernedContentSaved}
             />
           </section>
         )}

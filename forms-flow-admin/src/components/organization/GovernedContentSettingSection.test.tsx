@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { toast } from "react-toastify";
 import { GovernedContentSettingSection } from "./GovernedContentSettingSection";
 import { updateGovernedContentSetting } from "../../services/organization";
+import { saveGovernedContentSetting } from "../../services/organizationSettings";
 import { fetchGovernedContentList } from "../../services/governedContent";
 
 jest.mock("react-i18next", () => {
@@ -17,6 +18,18 @@ jest.mock("react-toastify", () => ({
 
 jest.mock("../../services/organization", () => ({
   updateGovernedContentSetting: jest.fn(),
+}));
+
+jest.mock("../../services/organizationSettings", () => ({
+  saveGovernedContentSetting: jest.fn(),
+}));
+
+const mockFlags = { multiTenant: true };
+jest.mock("../../constants", () => ({
+  ...jest.requireActual("../../constants"),
+  get MULTITENANCY_ENABLED() {
+    return mockFlags.multiTenant;
+  },
 }));
 
 jest.mock("../../services/governedContent", () => ({
@@ -68,6 +81,7 @@ jest.mock("@formsflow/components", () => {
 });
 
 const mockUpdate = updateGovernedContentSetting as jest.Mock;
+const mockSaveSingleTenant = saveGovernedContentSetting as jest.Mock;
 const mockFetchList = fetchGovernedContentList as jest.Mock;
 
 const block = (id: number, requirement: string, status = "active") => ({
@@ -83,7 +97,27 @@ const getSwitch = () =>
   screen.getByTestId("organization-governed-content-switch");
 
 describe("GovernedContentSettingSection", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockFlags.multiTenant = true;
+  });
+
+  it("single-tenant saves to the organization settings and hands back the answer", async () => {
+    mockFlags.multiTenant = false;
+    const saved = { offline: {}, governedContent: { enabled: false } };
+    mockSaveSingleTenant.mockResolvedValue(saved);
+    const onSaved = jest.fn();
+    render(
+      <GovernedContentSettingSection tenantKey="" enabled onSaved={onSaved} />
+    );
+
+    fireEvent.click(getSwitch());
+    fireEvent.click(screen.getByTestId("governed-setting-turn-off"));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
+    expect(mockSaveSingleTenant).toHaveBeenCalledWith(false);
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
 
   it("describes the current state", () => {
     const { rerender } = render(
@@ -136,6 +170,7 @@ describe("GovernedContentSettingSection", () => {
     fireEvent.click(screen.getByTestId("governed-setting-turn-on"));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(mockUpdate).toHaveBeenCalledWith("t1", true);
+    expect(mockSaveSingleTenant).not.toHaveBeenCalled();
     expect(toast.success).toHaveBeenCalledWith("Governed content turned on");
     expect(
       screen.queryByTestId("governed-setting-turn-on-modal")

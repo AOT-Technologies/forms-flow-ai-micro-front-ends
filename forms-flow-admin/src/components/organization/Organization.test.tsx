@@ -1,8 +1,13 @@
 import React from "react";
 import { TextEncoder, TextDecoder } from "util";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "react-query";
 import { fetchFeatureUsage } from "@formsflow/service";
+import {
+  fetchOrganizationSettings,
+  keepOrganizationSettings,
+  saveAiAssistantSettings,
+} from "../../services/organizationSettings";
 
 // react-router needs these and jsdom lacks them; set before it loads.
 Object.assign(global, { TextEncoder, TextDecoder });
@@ -49,13 +54,39 @@ jest.mock("./UsageSummaryCard", () => ({
 
 jest.mock("./AiPermissionsSection", () => ({
   ...jest.requireActual("./AiPermissionsSection"),
-  AiPermissionsSection: () => <div data-testid="organization-ai-permissions" />,
+  AiPermissionsSection: ({ value, onSave }: any) => (
+    <div data-testid="organization-ai-permissions">
+      <span data-testid="ai-assistance">{String(value.aiAssistanceEnabled)}</span>
+      <button
+        data-testid="ai-save"
+        onClick={() =>
+          onSave({
+            submission_assistant: false,
+            submitter_chat: true,
+            privacy_notice: "Notice",
+          })
+        }
+      />
+    </div>
+  ),
 }));
 
 jest.mock("./GovernedContentSettingSection", () => ({
-  GovernedContentSettingSection: () => (
-    <div data-testid="organization-governed-content" />
+  GovernedContentSettingSection: ({ enabled }: any) => (
+    <div data-testid="organization-governed-content">{String(enabled)}</div>
   ),
+}));
+
+const mockSettings = {
+  offline: {},
+  governedContent: { enabled: false },
+  aiAssistant: { submissionAssistant: false, submitterChat: false, privacyNotice: "" },
+};
+jest.mock("../../services/organizationSettings", () => ({
+  ...jest.requireActual("../../services/organizationSettings"),
+  fetchOrganizationSettings: jest.fn(() => Promise.resolve(mockSettings)),
+  saveAiAssistantSettings: jest.fn(() => Promise.resolve(mockSettings)),
+  keepOrganizationSettings: jest.fn(),
 }));
 
 const renderPage = () =>
@@ -124,5 +155,35 @@ describe("Organization", () => {
     expect(
       screen.getByTestId("organization-governed-content")
     ).toBeInTheDocument();
+    expect(fetchOrganizationSettings).not.toHaveBeenCalled();
+  });
+
+  it("single-tenant reads AI and governance from the organization settings", async () => {
+    mockFlags.multiTenant = false;
+    renderPage();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("organization-governed-content")).toHaveTextContent(
+        "false"
+      )
+    );
+    expect(screen.getByTestId("ai-assistance")).toHaveTextContent("false");
+    expect(fetchOrganizationSettings).toHaveBeenCalled();
+  });
+
+  it("single-tenant saves AI settings to the organization settings", async () => {
+    mockFlags.multiTenant = false;
+    renderPage();
+
+    fireEvent.click(screen.getByTestId("ai-save"));
+
+    await waitFor(() =>
+      expect(keepOrganizationSettings).toHaveBeenCalledWith(mockSettings)
+    );
+    expect(saveAiAssistantSettings).toHaveBeenCalledWith({
+      submissionAssistant: false,
+      submitterChat: true,
+      privacyNotice: "Notice",
+    });
   });
 });

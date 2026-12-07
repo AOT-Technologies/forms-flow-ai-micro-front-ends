@@ -5,7 +5,9 @@ import {
   AiPermissions,
   DEFAULT_AI_PERMISSIONS,
   PRIVACY_NOTICE_MAX_LENGTH,
+  fromOrganizationSettings,
   fromTenantData,
+  toAiAssistantSettings,
 } from "./AiPermissionsSection";
 
 // No i18n instance is initialised in tests, so supply a t() that interpolates.
@@ -221,5 +223,48 @@ describe("fromTenantData", () => {
     expect(fromTenantData({ details: { locale: "en" } })).toEqual(
       DEFAULT_AI_PERMISSIONS
     );
+  });
+});
+
+describe("fromOrganizationSettings (single-tenant)", () => {
+  it("reads the saved AI settings", () => {
+    expect(
+      fromOrganizationSettings({
+        offline: {} as any,
+        aiAssistant: {
+          submissionAssistant: false,
+          submitterChat: true,
+          privacyNotice: "Notice",
+        },
+      })
+    ).toEqual({
+      aiAssistanceEnabled: false,
+      submitterChatEnabled: true,
+      privacyNotice: "Notice",
+    });
+  });
+
+  it("nothing saved: assistance on, as on the server", () => {
+    expect(fromOrganizationSettings(null)).toEqual({
+      aiAssistanceEnabled: true,
+      submitterChatEnabled: false,
+      privacyNotice: "",
+    });
+  });
+});
+
+describe("toAiAssistantSettings", () => {
+  it("turns the payload into the organization settings shape", () => {
+    expect(
+      toAiAssistantSettings({
+        submission_assistant: true,
+        submitter_chat: false,
+        privacy_notice: "Notice",
+      })
+    ).toEqual({
+      submissionAssistant: true,
+      submitterChat: false,
+      privacyNotice: "Notice",
+    });
   });
 });

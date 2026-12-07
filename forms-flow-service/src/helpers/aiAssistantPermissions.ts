@@ -5,13 +5,15 @@
  *  - Deployment: REACT_APP_SUBMISSION_AI_ASSISTANT_ENABLED. This decides whether any AI
  *    assistant UI exists at all (the admin "AI settings" section, the form designer
  *    "Context" tab).
- *  - Tenant (multi-tenant only): `submission_assistant` on the tenant record, set by the
- *    organization admin. This decides whether the assistant is actually usable (Context tab
- *    content, the assistant on the submission and preview pages). Single-tenant has no
- *    tenant record, so the deployment flag alone decides there.
+ *  - Organization: the switch set by the organization admin. This decides whether the
+ *    assistant is actually usable (Context tab content, the assistant on the submission and
+ *    preview pages). Multi-tenant reads `submission_assistant` on the tenant record;
+ *    single-tenant reads the forms-flow-api organization settings (on until turned off).
  *
  * Env values are read at call time so the result follows window._env_ as injected by the host.
  */
+
+import OrganizationSettingsService from "../organization/organizationSettings";
 
 const isTruthyFlag = (value: unknown): boolean => value === true || value === "true";
 
@@ -21,7 +23,11 @@ const readEnvFlag = (name: string): boolean =>
 /** Shape of the tenant record, narrowed to the fields used here. */
 export interface AiAssistantTenantData {
   submission_assistant?: boolean | string;
-  details?: { submission_assistant?: boolean | string; [key: string]: unknown } | null;
+  details?: {
+    submission_assistant?: boolean | string;
+    privacy_notice?: unknown;
+    [key: string]: unknown;
+  } | null;
   [key: string]: unknown;
 }
 
@@ -35,16 +41,30 @@ export const isAiAssistantFeatureEnabled = (): boolean =>
 /**
  * Tenant-level gate: the organization has the submission assistant switched on.
  * The flag may sit on the record itself or under `details`; `details` wins.
- * Always true in single-tenant, where there is no tenant record.
+ * Single-tenant has no tenant record: the organization settings decide.
  * Use to decide between the Context tab's zero state and its editable content.
  */
 export const isSubmissionAssistantEnabledForTenant = (
   tenantData?: AiAssistantTenantData | null
 ): boolean => {
-  if (!readEnvFlag("REACT_APP_MULTI_TENANCY_ENABLED")) return true;
+  if (!readEnvFlag("REACT_APP_MULTI_TENANCY_ENABLED")) {
+    return OrganizationSettingsService.get()?.aiAssistant?.submissionAssistant !== false;
+  }
   return isTruthyFlag(
     tenantData?.details?.submission_assistant ?? tenantData?.submission_assistant
   );
+};
+
+/**
+ * The organization's privacy notice for the assistant, trimmed, or undefined when none.
+ */
+export const getAssistantPrivacyNotice = (
+  tenantData?: AiAssistantTenantData | null
+): string | undefined => {
+  const notice = readEnvFlag("REACT_APP_MULTI_TENANCY_ENABLED")
+    ? tenantData?.details?.privacy_notice
+    : OrganizationSettingsService.get()?.aiAssistant?.privacyNotice;
+  return typeof notice === "string" && notice.trim() ? notice.trim() : undefined;
 };
 
 /**

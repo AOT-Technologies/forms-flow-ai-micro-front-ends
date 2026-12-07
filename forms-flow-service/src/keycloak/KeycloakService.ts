@@ -50,6 +50,7 @@ import {
   saveOfflineSession,
 } from "../offline/offlineSession";
 import OfflineSettingsService from "../offline/offlineSettings";
+import OrganizationSettingsService from "../organization/organizationSettings";
 
 /** online · offline (started or kept from the saved pass) · sign-in-needed */
 export type ConnectionState = "online" | "offline" | "sign-in-needed";
@@ -467,6 +468,8 @@ class KeycloakService {
         this.saveOfflineSnapshot();
         callback(true);
         this.loadOfflineSettings();
+        // Single-tenant governance / AI assistant switches (no-op in multi-tenant).
+        OrganizationSettingsService.refresh(this.token).catch(() => {});
       },
       (err) => {
         console.error("Failed to load Keycloak user info", err);
