@@ -154,6 +154,8 @@ describe("KeycloakService offline start-up", () => {
         sub: "user-1",
         token: "online-token",
         userDetails: { name: "Field User" },
+        // The token's "iat" (server time, seconds), not the device clock (AUT-14).
+        lastOnlineAuthAt: 1000,
       })
     );
     // No refresh or ID token in localStorage (decided 3 Nov 2026).
