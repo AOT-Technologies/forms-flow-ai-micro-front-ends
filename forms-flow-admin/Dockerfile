@@ -31,7 +31,7 @@ COPY forms-flow-admin/ /forms-flow-admin/app/
 RUN npm run build:webpack
 
 
-FROM nginx:1.30.8-alpine3.24-slim@sha256:e9eaa7298465eab06d618c51556fdcf3fb5061f9ff40bd28ee898fbd7ee7f900 AS production-stage
+FROM nginx:1.30.9-alpine3.24-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682 AS production-stage
 
 # set label for image
 LABEL Name="formsflow"
