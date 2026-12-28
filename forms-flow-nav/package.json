@@ -15,7 +15,7 @@
     "coverage": "cross-env BABEL_ENV=test jest --coverage"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.13",
+    "@babel/core": "^7.29.21",
     "@babel/eslint-parser": "^7.15.0",
     "@babel/plugin-transform-runtime": "^7.15.0",
     "@babel/preset-env": "^7.15.0",
@@ -27,7 +27,7 @@
     "concurrently": "^6.2.1",
     "cross-env": "^7.0.3",
     "eslint": "^7.32.0",
-    "eslint-config-prettier": "^10.1.8",
+    "eslint-config-prettier": "^10.1.9",
     "eslint-config-react-important-stuff": "^3.0.0",
     "eslint-plugin-prettier": "^3.4.1",
     "identity-obj-proxy": "^3.0.0",
@@ -49,14 +49,14 @@
   },
   "dependencies": {
     "@aot-technologies/formio-react": "^2.1.0",
-    "@aot-technologies/formiojs": "^2.1.2",
+    "@aot-technologies/formiojs": "^2.1.3",
     "i18next-browser-languagedetector": "^7.0.2",
     "react": "^18.3.1",
     "react-bootstrap": "^2.10.10",
     "react-dom": "^18.3.1",
     "react-helmet": "^6.1.0",
     "react-i18next": "^11.15.3",
-    "react-router-dom": "^7.18.7",
+    "react-router-dom": "^7.18.8",
     "single-spa-react": "^6.0.2"
   }
 }
