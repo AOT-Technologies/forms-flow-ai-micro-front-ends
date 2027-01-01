@@ -1,7 +1,7 @@
 # Build context is the REPO ROOT (the theme mixins live outside this package):
 #   docker build -f forms-flow-admin/Dockerfile .
 # base image
-FROM node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS build-stage
+FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f AS build-stage
 
 # set working directory
 WORKDIR /forms-flow-admin/app
@@ -31,7 +31,7 @@ COPY forms-flow-admin/ /forms-flow-admin/app/
 RUN npm run build:webpack
 
 
-FROM nginx:1.30.8-alpine3.24-slim@sha256:e9eaa7298465eab06d618c51556fdcf3fb5061f9ff40bd28ee898fbd7ee7f900 AS production-stage
+FROM nginx:1.31-alpine3.24-slim@sha256:16e1ee2677b0d3bd86f318c5d92e53e77fd84ee60a51313f712b805367059865 AS production-stage
 
 # set label for image
 LABEL Name="formsflow"
